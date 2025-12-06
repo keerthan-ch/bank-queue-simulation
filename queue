@@ -1,0 +1,130 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+#define SIMULATION_TIME 60     // simulate 60 time steps
+#define ARRIVAL_RATE 30        // % chance of new arrival each step
+#define MIN_SERVICE 3
+#define MAX_SERVICE 8
+
+// -------------------------------
+// Queue Node Structure
+// -------------------------------
+typedef struct Node {
+    int customer_id;
+    int arrival_time;
+    struct Node* next;
+} Node;
+
+// -------------------------------
+// Queue Structure
+// -------------------------------
+typedef struct Queue {
+    Node* front;
+    Node* rear;
+} Queue;
+
+// -------------------------------
+// Queue Functions
+// -------------------------------
+void initQueue(Queue* q) {
+    q->front = q->rear = NULL;
+}
+
+int isEmpty(Queue* q) {
+    return q->front == NULL;
+}
+
+void enqueue(Queue* q, int customer_id, int arrival_time) {
+    Node* temp = (Node*)malloc(sizeof(Node));
+    temp->customer_id = customer_id;
+    temp->arrival_time = arrival_time;
+    temp->next = NULL;
+    
+    if (q->rear == NULL) {
+        q->front = q->rear = temp;
+        return;
+    }
+    q->rear->next = temp;
+    q->rear = temp;
+}
+
+Node* dequeue(Queue* q) {
+    if (isEmpty(q)) return NULL;
+    Node* temp = q->front;
+    q->front = q->front->next;
+    if (q->front == NULL)
+        q->rear = NULL;
+    return temp;
+}
+
+// -------------------------------
+// Main Simulation
+// -------------------------------
+int main() {
+    srand(time(NULL));
+
+    Queue q;
+    initQueue(&q);
+
+    int teller_busy = 0;
+    int service_time_left = 0;
+    int served_customers = 0;
+    int total_wait_time = 0;
+
+    int customer_id = 0;
+    Node* current_customer = NULL;
+
+    printf("Starting bank queue simulation...\n\n");
+
+    for (int t = 0; t < SIMULATION_TIME; t++) {
+
+        // --- Customer arrival ---
+        if (rand() % 100 < ARRIVAL_RATE) {
+            customer_id++;
+            enqueue(&q, customer_id, t);
+            printf("Time %2d: Customer %d ARRIVED (queue size increases)\n", t, customer_id);
+        }
+
+        // --- Teller serving ---
+        if (teller_busy) {
+            service_time_left--;
+            if (service_time_left <= 0) {
+                teller_busy = 0;
+                int wait_time = t - current_customer->arrival_time;
+                total_wait_time += wait_time;
+                printf("Time %2d: Customer %d FINISHED (waited %d)\n",
+                       t, current_customer->customer_id, wait_time);
+                free(current_customer);
+                served_customers++;
+            }
+        }
+
+        // --- Teller takes next customer ---
+        if (!teller_busy && !isEmpty(&q)) {
+            current_customer = dequeue(&q);
+            teller_busy = 1;
+            service_time_left = MIN_SERVICE + rand() % (MAX_SERVICE - MIN_SERVICE + 1);
+
+            printf("Time %2d: Teller starts SERVING customer %d (service time = %d)\n",
+                   t, current_customer->customer_id, service_time_left);
+        }
+    }
+
+    // Final output
+    printf("\nSimulation finished.\n");
+    printf("Customers served: %d\n", served_customers);
+    printf("Average wait time: %.2f time units\n",
+           served_customers ? (double)total_wait_time / served_customers : 0);
+
+    // Count remaining in queue
+    int left = 0;
+    while (!isEmpty(&q)) {
+        Node* n = dequeue(&q);
+        left++;
+        free(n);
+    }
+    printf("Customers left in queue: %d\n", left);
+
+    return 0;
+}
